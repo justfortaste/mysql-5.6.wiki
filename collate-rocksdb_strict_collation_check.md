@@ -1,8 +1,8 @@
 myrocks::Rdb_field_packing::setup   
 字符转分三种
 1 在utf8_bin, binary, latin_bin等可以直接转换
-2 rdb_init_collation_mapping 有些可以从memcompareable format转换为原格式，需在value中增加unpack_info
-3 rdb_init_collation_mapping不能转换的，需从主键中读取此值 
+2 rdb_init_collation_mapping 有些可以从memcompareable format转换为原格式，需在value中增加unpack_info （例如latin1_general_ci, 参考rdb_is_collation_supported）
+3 rdb_init_collation_mapping不能转换的，需从主键中读取此值 （例如utf8_general_ci)
 
 myrocks::Rdb_field_packing::setup   
 
@@ -71,7 +71,7 @@ set global rocksdb_strict_collation_check=off;
 create table t1(c1 int primary key, c2 varchar(10) unique) engine =rocksdb character set utf8 collate utf8_general_ci;
 insert into t1 values(3,'ef');
 insert into t1 values(4,'jh');
-//没有using index​
+//utf8_general_ci memcomparable format不能转化为原值，没有using index​
 explain select c2 from t1 where c2='ef';
 id select_type table type possible_keys key key_len ref rows Extra
 1 SIMPLE t1 const c2 c2 33 const 1 NULL
@@ -130,4 +130,22 @@ drop table t1;​
 #19 0x0000000000f6c2a4 in do_command (thd=0x54e2440) at /home/zhangyuan.zy/git/git6/sql/sql_parse.cc:1149
 #20 0x0000000000ef7924 in do_handle_one_connection (thd_arg=0x54e2440) at /home/zhangyuan.zy/git/git6/sql/sql_connect.cc:1023
 #21 0x0000000000ef6ff9 in handle_one_connection (arg=0x54e2440) at /home/zhangyuan.zy/git/git6/sql/sql_connect.cc:939​​
+```
+
+// ​latin1_general_ci 通过unpact_info可以转化原值。 所以可以走cover_index
+
+```
+mysql> create table t1(c1 int primary key, c2 varchar(10) unique) engine =rocksdb character set latin1 collate latin1_general_ci;
+Query OK, 0 rows affected (0.00 sec)
+
+mysql> insert into t1 values(3,'ef');
+Query OK, 1 row affected (0.00 sec)
+
+mysql> explain select c2 from t1 where c2='ef';
++----+-------------+-------+-------+---------------+------+---------+-------+------+-------------+
+| id | select_type | table | type  | possible_keys | key  | key_len | ref   | rows | Extra       |
++----+-------------+-------+-------+---------------+------+---------+-------+------+-------------+
+|  1 | SIMPLE      | t1    | const | c2            | c2   | 13      | const |    1 | Using index |
++----+-------------+-------+-------+---------------+------+---------+-------+------+-------------+
+1 row in set (0.00 sec)​
 ```
